@@ -1823,6 +1823,23 @@ class UnitTest(unittest.TestCase):
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
+    def test_control_asks_after_reading_outside(self):
+        """Recording, the microphone, a screenshot, the network and the lock ask once the chat has read the web."""
+        asked = []
+        fake = type("A", (), {"settings": {"access": "system", "repo": "~/nada"}, "config": {}, "private": False, "outside": True,
+                              "short_path": staticmethod(agent.Agent.short_path), "sees": lambda self: False,
+                              "ask_confirmation": lambda self, detail, cancel: asked.append(detail) or False,
+                              "call_shell": lambda self, ev, detail, cancel, seconds=8: {"ok": True, "value": "on"}})()
+        tools = agent.Tools(fake)
+        for setting in ("record", "mic", "screenshot", "wifi", "bluetooth", "lock"):
+            done, facts = tools.run("control", {"setting": setting, "value": "on"}, agent.Cancel())
+            self.assertTrue(done["declined"] and facts["declined"], setting)
+        self.assertEqual(len(asked), 6)
+        self.assertEqual((asked[0]["what"], asked[0]["text"]), ("control", "record on"))
+        louder, _ = tools.run("control", {"setting": "volume", "value": "+10"}, agent.Cancel())
+        self.assertEqual(len(asked), 6)                     # a level asks nothing
+        self.assertTrue(louder["ok"])
+
     def test_home_files(self):
         home = tempfile.mkdtemp(prefix="nilo-home-")
         old = os.environ.get("HOME")

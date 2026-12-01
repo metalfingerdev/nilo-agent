@@ -489,6 +489,7 @@ def schema(name, description, properties=None, required=()):
 
 CONTROLS = ("volume", "mute", "mic", "brightness", "dnd", "caffeine", "night", "wifi", "bluetooth", "wallpaper",
             "glass", "workspace", "screenshot", "record", "lock")
+RISKY_CONTROLS = ("mic", "wifi", "bluetooth", "screenshot", "record", "lock")
 
 # What marks the chat as having read the user's things, and the answer as having read the outside;
 # read_file, list_files and run_command mark the chat themselves, only for what isn't the repo.
@@ -1348,6 +1349,7 @@ class Tools:
             if "status" in result:
                 facts["state"] = result["status"]
         elif name == "control":
+            facts["declined"] = bool(result.get("declined"))
             for key in ("setting", "value"):
                 if key in result:
                     facts[key] = result[key]
@@ -2291,6 +2293,12 @@ class Tools:
             return {"ok": True, "setting": "workspace", "value": str(number)}
         if setting not in CONTROLS:
             return {"error": "setting must be one of " + ", ".join(CONTROLS)}
+        # What a page the chat has read could ask for without anyone noticing: recording, a screenshot, the microphone, the network, the lock.
+        # Once the chat has read from outside they ask, as typing and clicking do; the rest (volume, brightness, the wallpaper...) do not.
+        if setting in RISKY_CONTROLS:
+            why = self.outside()
+            if why and not self.ask_desktop("control", None, why, cancel, text=(setting + " " + value).strip()):
+                return {"declined": True, "note": "The user did not confirm. Nothing was changed."}
         slow = setting in ("wifi", "bluetooth") and value.lower() not in ("", "on", "off", "toggle")
         answer = self.agent.call_shell("control", {"setting": setting, "value": value}, cancel, seconds=45 if slow else 8)
         if not isinstance(answer, dict):
